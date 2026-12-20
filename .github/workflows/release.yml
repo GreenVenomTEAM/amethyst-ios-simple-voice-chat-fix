@@ -116,6 +116,10 @@ jobs:
           branch: buildjre17-21
           name: jre21-ios-aarch64
 
+      - name: Build OpenAL Soft for iOS with CoreAudio capture
+        if: matrix.platform_name == 'ios'
+        run: bash .github/scripts/build-openal-ios.sh
+
       - name: Build for ${{ matrix.platform_name }}
         env:
           password: ${{ secrets.ELLIE_MINI_SECRET }}
