@@ -72,6 +72,10 @@ static GameSurfaceView* pojavWindow;
 - (void)viewDidLoad
 {
     [super viewDidLoad];
+    [[NSNotificationCenter defaultCenter] addObserver:self
+                                             selector:@selector(applicationDidBecomeActive:)
+                                                 name:UIApplicationDidBecomeActiveNotification
+                                               object:nil];
     isControlModifiable = NO;
     self.isMacCatalystApp = NSProcessInfo.processInfo.isMacCatalystApp;
     // Load MetalHUD library
@@ -276,24 +280,66 @@ static GameSurfaceView* pojavWindow;
     [self setNeedsUpdateOfPrefersPointerLocked];
 }
 
+- (void)applicationDidBecomeActive:(NSNotification *)notification {
+    // Re-apply the selected audio route after interruptions or returning from Settings.
+    [self updateAudioSettings];
+}
+
+- (void)dealloc {
+    [[NSNotificationCenter defaultCenter] removeObserver:self
+                                                    name:UIApplicationDidBecomeActiveNotification
+                                                  object:nil];
+}
+
 - (void)updateAudioSettings {
+    AVAudioSession *session = AVAudioSession.sharedInstance;
+    BOOL microphoneEnabled = getPrefBool(@"video.allow_microphone");
+
+    if (microphoneEnabled && session.recordPermission == AVAudioSessionRecordPermissionUndetermined) {
+        // Ask only when the user has enabled the launcher's explicit microphone setting.
+        __weak typeof(self) weakSelf = self;
+        [session requestRecordPermission:^(BOOL granted) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                SurfaceViewController *strongSelf = weakSelf;
+                if (!strongSelf || !getPrefBool(@"video.allow_microphone")) return;
+                if (granted) {
+                    [strongSelf updateAudioSettings];
+                } else {
+                    NSLog(@"[Audio] Microphone permission was denied by the user.");
+                }
+            });
+        }];
+        return;
+    }
+
     NSError *sessionError = nil;
     AVAudioSessionCategory category;
     AVAudioSessionCategoryOptions options = 0;
-    if(getPrefBool(@"video.allow_microphone")) {
+    BOOL microphonePermissionGranted = session.recordPermission == AVAudioSessionRecordPermissionGranted;
+
+    if (microphoneEnabled && microphonePermissionGranted) {
         category = AVAudioSessionCategoryPlayAndRecord;
-        options |= AVAudioSessionCategoryOptionAllowAirPlay | AVAudioSessionCategoryOptionAllowBluetoothA2DP | AVAudioSessionCategoryOptionDefaultToSpeaker;
-    } else if(getPrefBool(@"video.silence_with_switch")) {
+        // AllowBluetooth selects the bidirectional HFP route; A2DP is output-only.
+        options |= AVAudioSessionCategoryOptionDefaultToSpeaker | AVAudioSessionCategoryOptionAllowBluetooth;
+    } else if (getPrefBool(@"video.silence_with_switch")) {
         category = AVAudioSessionCategorySoloAmbient;
     } else {
         category = AVAudioSessionCategoryPlayback;
     }
-    if(!getPrefBool(@"video.silence_other_audio")) {
+
+    if (!getPrefBool(@"video.silence_other_audio")) {
         options |= AVAudioSessionCategoryOptionMixWithOthers;
     }
-    AVAudioSession *session = AVAudioSession.sharedInstance;
-    [session setCategory:category withOptions:options error:&sessionError];
-    [session setActive:YES error:&sessionError];
+
+    if (![session setCategory:category withOptions:options error:&sessionError]) {
+        NSLog(@"[Audio] Failed to set AVAudioSession category: %@", sessionError);
+        return;
+    }
+
+    sessionError = nil;
+    if (![session setActive:YES error:&sessionError]) {
+        NSLog(@"[Audio] Failed to activate AVAudioSession: %@", sessionError);
+    }
 }
 
 - (void)updateJetsamControl {
