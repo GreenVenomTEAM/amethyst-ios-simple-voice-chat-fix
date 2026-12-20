@@ -79,6 +79,9 @@ jobs:
           git commit -am "CI: Update gl4es"
           git push
 
+      - name: Build OpenAL Soft for iOS with CoreAudio capture
+        run: bash .github/scripts/build-openal-ios.sh
+
       - name: Build for ${{ matrix.platform_name }}
         run: |
           export PATH=/opt/homebrew/bin:$PATH
