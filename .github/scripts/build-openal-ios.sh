@@ -42,9 +42,12 @@ cmake -S "$SOURCE_DIR" -B "$BUILD_DIR" \
     -DALSOFT_NO_CONFIG_UTIL=ON
 
 # The required-backend CMake option must fail configuration if CoreAudio is unavailable.
-if ! grep -R -qE '^#define HAVE_COREAUDIO 1' "$BUILD_DIR" --include='config.h'; then
+CONFIG_HEADER="$(find "$BUILD_DIR" -type f -name config.h -print -quit)"
+if [[ -z "$CONFIG_HEADER" ]] || ! grep -qE '^#define HAVE_COREAUDIO 1' "$CONFIG_HEADER"; then
     echo "::error::OpenAL Soft was configured without HAVE_COREAUDIO=1."
-    grep -R -n 'HAVE_COREAUDIO' "$BUILD_DIR" --include='config.h' || true
+    if [[ -n "$CONFIG_HEADER" ]]; then
+        grep -n 'HAVE_COREAUDIO' "$CONFIG_HEADER" || true
+    fi
     exit 1
 fi
 
