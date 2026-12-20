@@ -11,7 +11,25 @@ on:
   workflow_dispatch:
 
 jobs:
+  build-openal-ios:
+    name: Build OpenAL Soft (iOS arm64 / CoreAudio)
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build OpenAL Soft with CoreAudio capture
+        run: bash .github/scripts/build-openal-ios.sh
+
+      - name: Upload iOS OpenAL library
+        uses: actions/upload-artifact@v4
+        with:
+          name: openal-ios-arm64-coreaudio
+          path: Natives/resources/Frameworks/libopenal.dylib
+          if-no-files-found: error
+
   build:
+    needs: build-openal-ios
     name: Development build
     strategy:
       matrix:
@@ -79,8 +97,11 @@ jobs:
           git commit -am "CI: Update gl4es"
           git push
 
-      - name: Build OpenAL Soft for iOS with CoreAudio capture
-        run: bash .github/scripts/build-openal-ios.sh
+      - name: Download CoreAudio-enabled OpenAL library
+        uses: actions/download-artifact@v4
+        with:
+          name: openal-ios-arm64-coreaudio
+          path: Natives/resources/Frameworks
 
       - name: Build for ${{ matrix.platform_name }}
         run: |
